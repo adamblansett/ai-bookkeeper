@@ -24,16 +24,29 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://localhost:3000"
 
     database_url: str = "sqlite+aiosqlite:///./ai_bookkeeper.db"
+    auto_seed_demo_data: bool = True
 
     llm_default_provider: Literal["mock", "ollama", "gemini"] = "mock"
     llm_fallback_providers: str = "ollama,gemini,mock"
     llm_redact_pii_for_cloud: bool = True
+    llm_timeout_seconds: float = 20.0
+    ollama_base_url: str = "http://127.0.0.1:11434"
+    ollama_default_model: str = "qwen2.5:7b-instruct"
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+
+    irs_receipt_threshold: float = 75.0
+    form_1099_threshold: float = 600.0
 
     auth_secret_key: str = _DEFAULT_DEV_SECRET
 
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def fallback_provider_list(self) -> list[str]:
+        return [p.strip().lower() for p in self.llm_fallback_providers.split(",") if p.strip()]
 
 
 @lru_cache(maxsize=1)
