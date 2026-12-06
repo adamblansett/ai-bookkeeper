@@ -4,6 +4,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.categorization.models import ChartOfAccount, LedgerTransaction, VendorRule
 from app.categorization.schemas import (
+    BankFeedImportRequest,
+    BankFeedImportResponse,
     ChartOfAccountOut,
     ClassifyRequest,
     ClassifyResponse,
@@ -19,6 +21,7 @@ from app.categorization.service import (
     classify_transactions,
     create_transaction,
     hydrate_transactions,
+    import_bank_feed,
     ingest_csv_transactions,
     split_transaction,
 )
@@ -150,3 +153,18 @@ async def split_tx(
 ) -> TransactionOut:
     """Split a transaction across multiple Chart of Accounts allocations."""
     return await split_transaction(db, transaction_id, payload.lines)
+
+
+@router.post(
+    "/import-feed",
+    response_model=BankFeedImportResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def import_feed(
+    payload: BankFeedImportRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> BankFeedImportResponse:
+    """Import OFX, QBO, or Plaid bank-feed transactions with deduplication & classification."""
+    llm_router: LLMRouter = request.app.state.llm_router
+    return await import_bank_feed(db, payload, llm_router=llm_router)

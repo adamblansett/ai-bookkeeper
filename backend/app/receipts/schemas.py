@@ -47,3 +47,19 @@ class MissingReceiptReminder(BaseModel):
     period: str
     threshold: float
     reason: str
+
+
+class ReceiptOcrRequest(BaseModel):
+    raw_text: str | None = Field(default=None, max_length=20_000)
+    image_base64: str | None = Field(default=None, max_length=5_000_000)
+    vendor_hint: str | None = Field(default=None, max_length=160)
+    auto_match: bool = True
+    amount_tolerance: float = Field(default=2.0, ge=0.0)
+    date_window_days: int = Field(default=5, ge=0, le=30)
+
+
+class ReceiptOcrResponse(BaseModel):
+    ocr_engine: str
+    currency: str
+    receipt: ReceiptOut
+    matched_to_ledger: bool

@@ -5,6 +5,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.categorization.bank_feeds import parse_ofx_qbo_feed, parse_plaid_sync_payload
 from app.categorization.models import (
     ChartOfAccount,
     LedgerTransaction,
@@ -12,6 +13,8 @@ from app.categorization.models import (
     VendorRule,
 )
 from app.categorization.schemas import (
+    BankFeedImportRequest,
+    BankFeedImportResponse,
     SplitLineIn,
     TransactionCreate,
     TransactionOut,
@@ -325,3 +328,124 @@ async def split_transaction(
     await db.commit()
     await db.refresh(tx)
     return (await hydrate_transactions(db, [tx]))[0]
+
+
+async def import_bank_feed(
+    db: AsyncSession,
+    payload: BankFeedImportRequest,
+    llm_router: LLMRouter,
+    actor: str = "bank-feed-sync",
+) -> BankFeedImportResponse:
+    """Import OFX, QBO, or Plaid transactions with deduplication and optional auto-classify."""
+    if payload.provider in {"ofx", "qbo"}:
+        if not payload.raw_ofx or not payload.raw_ofx.strip():
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"raw_ofx payload is required for provider '{payload.provider}'.",
+            )
+        parsed = parse_ofx_qbo_feed(payload.raw_ofx)
+    else:
+        if not payload.plaid_transactions:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="plaid_transactions list is required for provider 'plaid'.",
+            )
+        parsed = parse_plaid_sync_payload(
+            [item.model_dump() for item in payload.plaid_transactions]
+        )
+
+    if not parsed:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"No valid transactions found in {payload.provider.upper()} feed.",
+        )
+
+    existing_rows = list((await db.execute(select(LedgerTransaction))).scalars().all())
+    existing_keys = {
+        (r.tx_date, r.vendor.lower(), round(r.amount, 2), r.tx_type) for r in existing_rows
+    }
+    existing_descriptions = [r.description for r in existing_rows]
+
+    created_ids: list[str] = []
+    deduped = 0
+    for item in parsed:
+        ext_id = item.get("external_id")
+        if ext_id and any(str(ext_id) in d for d in existing_descriptions):
+            deduped += 1
+            continue
+        sig = (
+            item["tx_date"],
+            str(item["vendor"]).lower(),
+            round(float(item["amount"]), 2),
+            str(item["tx_type"]),
+        )
+        if sig in existing_keys:
+            deduped += 1
+            continue
+
+        tx = LedgerTransaction(
+            tx_date=str(item["tx_date"]),
+            period=derive_period(str(item["tx_date"])),
+            vendor=str(item["vendor"]),
+            description=str(item["description"]),
+            amount=round(float(item["amount"]), 2),
+            tx_type=str(item["tx_type"]),
+            status="pending",
+        )
+        db.add(tx)
+        await db.flush()
+        created_ids.append(tx.id)
+        existing_keys.add(sig)
+        existing_descriptions.append(tx.description)
+
+    if created_ids:
+        await record_audit_event(
+            db,
+            actor=actor,
+            action="bank_feed_imported",
+            entity_type="ledger_batch",
+            entity_id=created_ids[0],
+            summary=(
+                f"Imported {len(created_ids)} {payload.provider.upper()} bank-feed "
+                f"transactions ({deduped} deduplicated)."
+            ),
+            metadata={
+                "provider": payload.provider,
+                "ingested_count": len(created_ids),
+                "deduplicated_count": deduped,
+            },
+        )
+    await db.commit()
+
+    categorized = 0
+    flagged = 0
+    hydrated: list[TransactionOut] = []
+    if created_ids:
+        if payload.auto_classify:
+            categorized, flagged, hydrated = await classify_transactions(
+                db,
+                llm_router=llm_router,
+                transaction_ids=created_ids,
+                confidence_threshold=payload.confidence_threshold,
+            )
+        else:
+            rows = list(
+                (
+                    await db.execute(
+                        select(LedgerTransaction).where(LedgerTransaction.id.in_(created_ids))
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            hydrated = await hydrate_transactions(db, rows)
+
+    return BankFeedImportResponse(
+        provider=payload.provider,
+        ingested_count=len(created_ids),
+        deduplicated_count=deduped,
+        categorized_count=categorized,
+        flagged_count=flagged,
+        transaction_ids=created_ids,
+        transactions=hydrated,
+    )

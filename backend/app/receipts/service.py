@@ -8,7 +8,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.categorization.models import LedgerTransaction
 from app.core.audit import record_audit_event
 from app.receipts.models import Receipt
-from app.receipts.schemas import MissingReceiptReminder, ReceiptCreate
+from app.receipts.ocr import extract_receipt_fields
+from app.receipts.schemas import (
+    MissingReceiptReminder,
+    ReceiptCreate,
+    ReceiptOcrRequest,
+    ReceiptOcrResponse,
+    ReceiptOut,
+)
 
 
 def _parse_ocr_fields(payload: ReceiptCreate) -> tuple[str, str, float, float]:
@@ -203,3 +210,39 @@ async def list_missing_receipts(
         )
         for row in rows
     ]
+
+
+async def ingest_receipt_ocr(
+    db: AsyncSession, payload: ReceiptOcrRequest, actor: str = "receipt-ocr"
+) -> ReceiptOcrResponse:
+    """Extract fields via OCR, store receipt, and optionally auto-match to ledger."""
+    parsed = extract_receipt_fields(
+        raw_text=payload.raw_text,
+        image_base64=payload.image_base64,
+        vendor_hint=payload.vendor_hint,
+    )
+    receipt = await create_receipt(
+        db,
+        ReceiptCreate(
+            vendor=str(parsed["vendor"]),
+            receipt_date=str(parsed["receipt_date"]),
+            total_amount=float(parsed["total_amount"]),
+            tax_amount=float(parsed["tax_amount"]),
+            raw_ocr_text=str(parsed["raw_ocr_text"]),
+        ),
+        actor=actor,
+    )
+    if payload.auto_match:
+        await match_receipts_to_ledger(
+            db,
+            amount_tolerance=payload.amount_tolerance,
+            date_window_days=payload.date_window_days,
+        )
+        await db.refresh(receipt)
+
+    return ReceiptOcrResponse(
+        ocr_engine=str(parsed["ocr_engine"]),
+        currency=str(parsed["currency"]),
+        receipt=ReceiptOut.model_validate(receipt),
+        matched_to_ledger=receipt.status == "matched",
+    )

@@ -2,12 +2,12 @@
 
 > Open-source, self-hosted AI bookkeeping and tax preparation platform for transaction categorization, receipt matching, deductible expense flagging, and CPA-ready period-end workpapers.
 
-**Roadmap Stage:** Phase 3 — Engineering, Security, Customer & Operational Specialists · **Status:** MVP Implemented
+**Roadmap Stage:** Phase 3 — Engineering, Security, Customer & Operational Specialists · **Status:** v1.1.0 Released
 
 ## Implemented Core Capabilities
 
-- **Transaction Categorization (`/api/v1/categorization/*`):** Chart-of-accounts rule engine plus local-first LLM classification with confidence thresholds, CSV ingestion, and validated multi-line split allocations.
-- **Receipt & Bank Matching (`/api/v1/receipts/*`):** OCR receipt extraction matched deterministically and fuzzily to bank and card ledger lines with IRS threshold missing-receipt reminders (`>= $75`).
+- **Transaction Categorization & Bank Feeds (`/api/v1/categorization/*`):** Chart-of-accounts rule engine plus local-first LLM classification with confidence thresholds, CSV/OFX/QBO/Plaid bank-feed import with deduplication, and validated multi-line split allocations.
+- **Receipt OCR & Bank Matching (`/api/v1/receipts/*`):** Receipt image/OCR extraction (`POST /api/v1/receipts/ocr`) and deterministic/fuzzy matching to bank and card ledger lines with IRS threshold missing-receipt reminders (`>= $75`).
 - **Deductible & Tax Flagging (`/api/v1/tax/*`):** Business deduction calculation, cumulative contractor `1099-NEC` (`>= $600`) W-9 tracking, and duplicate/commingling exception flagging.
 - **Period-End & Tax Workpapers (`/api/v1/workpapers/*` & `/api/v1/audit/*`):** Double-entry trial balance tie-outs, Markdown/JSON export packs, and immutable SHA-256 hash-chained audit logs behind `409`-guarded CPA human sign-off.
 

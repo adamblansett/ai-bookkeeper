@@ -107,3 +107,31 @@ class ClassifyResponse(BaseModel):
     categorized_count: int
     flagged_count: int
     transactions: list[TransactionOut]
+
+
+class PlaidTransactionIn(BaseModel):
+    transaction_id: str | None = None
+    date: str | None = None
+    authorized_date: str | None = None
+    amount: float
+    name: str = ""
+    merchant_name: str | None = None
+    personal_finance_category: dict[str, object] | None = None
+
+
+class BankFeedImportRequest(BaseModel):
+    provider: Literal["ofx", "qbo", "plaid"]
+    raw_ofx: str | None = Field(default=None, max_length=250_000)
+    plaid_transactions: list[PlaidTransactionIn] | None = None
+    auto_classify: bool = True
+    confidence_threshold: float = Field(default=0.75, ge=0.0, le=1.0)
+
+
+class BankFeedImportResponse(BaseModel):
+    provider: Literal["ofx", "qbo", "plaid"]
+    ingested_count: int
+    deduplicated_count: int
+    categorized_count: int
+    flagged_count: int
+    transaction_ids: list[str]
+    transactions: list[TransactionOut]

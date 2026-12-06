@@ -10,10 +10,13 @@ from app.receipts.schemas import (
     ReceiptCreate,
     ReceiptMatchRequest,
     ReceiptMatchResult,
+    ReceiptOcrRequest,
+    ReceiptOcrResponse,
     ReceiptOut,
 )
 from app.receipts.service import (
     create_receipt,
+    ingest_receipt_ocr,
     list_missing_receipts,
     match_receipts_to_ledger,
 )
@@ -61,3 +64,11 @@ async def missing_receipts(
     """Surface business expenses above the configured IRS receipt threshold without receipts."""
     settings: Settings = get_app_settings(request)
     return await list_missing_receipts(db, threshold=settings.irs_receipt_threshold)
+
+
+@router.post("/ocr", response_model=ReceiptOcrResponse, status_code=status.HTTP_201_CREATED)
+async def ocr_receipt(
+    payload: ReceiptOcrRequest, db: AsyncSession = Depends(get_db)
+) -> ReceiptOcrResponse:
+    """Extract receipt fields from OCR text/base64 image payload and optionally match to ledger."""
+    return await ingest_receipt_ocr(db, payload)
