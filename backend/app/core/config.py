@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+APP_VERSION = "1.2.0"
 _DEFAULT_DEV_SECRET = "dev-insecure-secret-change-in-production-32bytes"
 
 
@@ -26,6 +27,12 @@ class Settings(BaseSettings):
     database_url: str = "sqlite+aiosqlite:///./ai_bookkeeper.db"
     auto_seed_demo_data: bool = True
 
+    redis_url: str = "redis://redis:6379/0"
+    celery_broker_url: str = "redis://redis:6379/0"
+    celery_result_backend: str = "redis://redis:6379/1"
+    task_execution_mode: Literal["inline", "celery"] = "inline"
+    celery_task_always_eager: bool = True
+
     llm_default_provider: Literal["mock", "ollama", "gemini"] = "mock"
     llm_fallback_providers: str = "ollama,gemini,mock"
     llm_redact_pii_for_cloud: bool = True
@@ -37,8 +44,11 @@ class Settings(BaseSettings):
 
     irs_receipt_threshold: float = 75.0
     form_1099_threshold: float = 600.0
+    stale_reconciliation_days: int = 7
 
     auth_secret_key: str = _DEFAULT_DEV_SECRET
+    rate_limit_enabled: bool = True
+    rate_limit_requests_per_minute: int = 120
 
     @property
     def cors_origin_list(self) -> list[str]:

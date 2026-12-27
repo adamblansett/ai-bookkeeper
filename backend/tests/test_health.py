@@ -16,6 +16,7 @@ async def test_health_and_readiness_endpoints() -> None:
             assert data["status"] == "ok"
             assert data["service"] == "ai-bookkeeper"
             assert data["app_name"] == "AI Bookkeeper & Tax Prep Assistant"
+            assert data["version"] == "1.2.0"
             assert response.headers["x-content-type-options"] == "nosniff"
             assert response.headers["x-frame-options"] == "DENY"
 

@@ -17,7 +17,7 @@ function createMockFetch() {
         status: 'ok',
         service: 'ai-bookkeeper',
         app_name: 'AI Bookkeeper & Tax Prep Assistant',
-        version: '0.1.0',
+        version: '1.2.0',
         environment: 'test',
         llm_provider: 'mock',
       });

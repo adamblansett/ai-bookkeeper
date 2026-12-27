@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.database import get_app_settings, get_db
+from app.core.telemetry import get_app_metrics
 from app.workpapers.models import WorkpaperPack
 from app.workpapers.schemas import (
     WorkpaperExportOut,
@@ -57,14 +58,21 @@ async def signoff(
 ) -> WorkpaperOut:
     """Execute HITL CPA sign-off to lock a period-end workpaper."""
     settings: Settings = get_app_settings(request)
-    pack = await signoff_workpaper(
-        db,
-        workpaper_id=workpaper_id,
-        reviewer=payload.reviewer,
-        notes=payload.notes,
-        receipt_threshold=settings.irs_receipt_threshold,
-        form_1099_threshold=settings.form_1099_threshold,
-    )
+    metrics = get_app_metrics(request)
+    try:
+        pack = await signoff_workpaper(
+            db,
+            workpaper_id=workpaper_id,
+            reviewer=payload.reviewer,
+            notes=payload.notes,
+            receipt_threshold=settings.irs_receipt_threshold,
+            form_1099_threshold=settings.form_1099_threshold,
+        )
+    except HTTPException as exc:
+        if exc.status_code == status.HTTP_409_CONFLICT:
+            metrics.record_hitl_approval("blocked_409")
+        raise
+    metrics.record_hitl_approval("approved")
     return WorkpaperOut.model_validate(pack)
 
 
