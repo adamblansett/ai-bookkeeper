@@ -5,11 +5,17 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import api_v1_router
-from app.core.config import Settings, get_settings, validate_production_security
+from app.core.config import APP_VERSION, Settings, get_settings, validate_production_security
 from app.core.database import create_engine_and_sessionmaker, init_db
 from app.core.llm import LLMRouter
 from app.core.middleware import SecurityHeadersMiddleware
 from app.core.seed import seed_demo_data
+from app.core.telemetry import (
+    BookkeeperMetrics,
+    MetricsMiddleware,
+    RateLimitMiddleware,
+    metrics_router,
+)
 
 
 def create_app(settings_override: Settings | None = None) -> FastAPI:
@@ -19,6 +25,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
 
     engine, session_factory = create_engine_and_sessionmaker(cfg.database_url)
     llm_router = LLMRouter(cfg)
+    metrics = BookkeeperMetrics()
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -32,7 +39,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
 
     application = FastAPI(
         title=cfg.app_name,
-        version="0.1.0",
+        version=APP_VERSION,
         description=(
             "Open-source, self-hosted AI bookkeeping and tax preparation platform for "
             "transaction categorization, receipt matching, deductible expense flagging, and "
@@ -44,7 +51,11 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     application.state.engine = engine
     application.state.session_factory = session_factory
     application.state.llm_router = llm_router
+    application.state.metrics = metrics
 
+    application.add_middleware(RateLimitMiddleware, settings=cfg)
+    application.add_middleware(MetricsMiddleware, metrics=metrics)
+    application.add_middleware(SecurityHeadersMiddleware, settings=cfg)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=cfg.cors_origin_list,
@@ -52,7 +63,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    application.add_middleware(SecurityHeadersMiddleware, settings=cfg)
+    application.include_router(metrics_router)
     application.include_router(api_v1_router, prefix=cfg.api_v1_prefix)
     return application
 
