@@ -583,6 +583,16 @@ export default function App() {
           </section>
         )}
       </main>
+
+      <footer
+        role="contentinfo"
+        className="border-t border-slate-200 bg-white/80 px-6 py-4 text-[11px] leading-relaxed text-slate-500"
+      >
+        <div className="mx-auto max-w-6xl">
+          <strong className="font-semibold text-slate-700">Important Bookkeeping &amp; Tax Disclaimer:</strong>{' '}
+          AI-assisted bookkeeping aid only—not financial, CPA, accounting, tax, or legal advice, and does not guarantee IRS or GAAP compliance. AI can make mistakes; verify all categorizations, deductions, 1099-NEC flags, and workpapers with a licensed CPA or tax professional. Provided &ldquo;as is&rdquo; under the MIT License at your own risk with no warranty or liability.
+        </div>
+      </footer>
     </div>
   );
 }

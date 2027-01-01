@@ -250,4 +250,17 @@ def render_workpaper_markdown(pack: WorkpaperPack) -> str:
                 f"- **Notes:** {pack.signoff_notes or 'Approved for period close.'}",
             ]
         )
+    lines.extend(
+        [
+            "",
+            "## Disclaimer",
+            (
+                "AI-assisted bookkeeping aid only—not financial, investment, accounting, tax, or "
+                "legal advice, and does not guarantee IRS or GAAP compliance. AI can make mistakes; "
+                "verify all categorizations, deductions, 1099-NEC flags, and workpapers with a "
+                "licensed CPA or tax professional before filing or posting. Provided \"as is\" "
+                "under the MIT License at your own risk with no warranty or liability."
+            ),
+        ]
+    )
     return "\n".join(lines)
